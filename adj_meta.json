@@ -1,1 +1,1 @@
-{"v":1,"generated":"2026-12-20T20:30:12+02:00","last":"2026-12-20","symbols":209,"dates":300,"first_date":"2025-09-30","bars":62179,"universe_min_bars":60,"source":"Yahoo adjclose + TradingView session bars","excluded":["ORAS"],"files":["adj_tail.json"]}
+{"v":1,"generated":"2026-12-20T20:33:47+02:00","last":"2026-12-20","count":209,"symbols":209,"dates":300,"first_date":"2025-09-30","bars":62179,"universe_min_bars":60,"source":"Yahoo adjclose + TradingView session bars","excluded":["ORAS"],"files":["adj_tail.json"]}
