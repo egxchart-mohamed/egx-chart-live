@@ -123,6 +123,14 @@ body.preview #exitPreview{display:flex; align-items:center; justify-content:cent
 #pageName{flex:0 0 auto; font-size:12.5px; color:#3c5a5e; background:#f4f8f8; border-bottom:1px solid var(--line);
   padding:3px 10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:right;}
 #pageName:empty{display:none;}
+#viewer{position:fixed; inset:0; background:rgba(8,12,14,.96); z-index:90; display:none; flex-direction:column;}
+#viewer.show{display:flex;}
+#viewerImg{flex:1 1 auto; min-height:0; width:100%; object-fit:contain; background:#0b1113;}
+#viewer .vnote{flex:0 0 auto; color:#cbd5d8; font-size:12.5px; text-align:center; padding:10px 16px 4px; line-height:1.6;}
+#viewer .vbar{flex:0 0 auto; display:flex; gap:8px; padding:10px 10px calc(18px + env(safe-area-inset-bottom));}
+#viewer .vbar button{flex:1; border:0; border-radius:12px; padding:13px 8px; font-family:inherit; font-size:14px;
+  font-weight:700; background:var(--teal); color:#fff; touch-action:manipulation;}
+#viewer .vbar button.alt{background:#2b3a3f;}
 input[type=file]{display:none;}
 </style>
 </head>
@@ -162,6 +170,11 @@ input[type=file]{display:none;}
 <div id="tools"></div>
 <button id="exitPreview" title="رجوع">✕</button>
 <div id="toast"></div>
+<div id="viewer">
+  <img id="viewerImg" alt="">
+  <div class="vnote">اضغط طويلًا على الصورة واختار «حفظ الصورة» — أو «فتح في تبويب جديد» تحت.</div>
+  <div class="vbar"><button id="vClose" class="alt">رجوع</button><button id="vOpen">فتح في تبويب جديد</button></div>
+</div>
 <div id="sheet"><div class="panel" id="sheetPanel"></div></div>
 <input type="file" id="fileCam" accept="image/*" capture="environment">
 <input type="file" id="fileGal" accept="image/*" multiple>
@@ -750,12 +763,70 @@ $('startGal').onclick=()=>$('fileGal').click();
 
 /* ---------- export ---------- */
 function download(blob, name){
-  const a=document.createElement('a');
-  const url=URL.createObjectURL(blob);
-  a.href=url; a.download=name;
-  document.body.appendChild(a); a.click();
-  setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); },5000);
+  try{
+    const a=document.createElement('a');
+    const url=URL.createObjectURL(blob);
+    a.href=url; a.download=name; a.rel='noopener';
+    document.body.appendChild(a); a.click();
+    setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); },6000);
+    return true;
+  }catch(e){ return false; }
 }
+function isWebview(){
+  return /Telegram|FBAN|FBAV|Instagram|Line\/|WhatsApp|Twitter|Snapchat|MicroMessenger/i.test(navigator.userAgent||'');
+}
+function canShareFiles(){
+  try{ return !!(navigator.canShare && typeof File!=='undefined' && navigator.canShare({files:[new File([new Blob(['x'],{type:'text/plain'})],'t.txt',{type:'text/plain'})]})); }
+  catch(e){ return false; }
+}
+async function shareBlob(blob, name, title){
+  if(!navigator.share){ toast('المشاركة مش مدعومة في المتصفح ده — استخدم «عرض الصورة» أو افتح اللينك في كروم'); return; }
+  try{
+    const f=new File([blob], name, {type: blob.type});
+    if(navigator.canShare && !navigator.canShare({files:[f]})){
+      toast('المتصفح ده مش بيشارك ملفات — استخدم «عرض الصورة» أو التنزيل'); return;
+    }
+    await navigator.share({files:[f], title: title||name});
+  }catch(e){
+    if(e && e.name==='AbortError') return;
+    toast('المشاركة مش متاحة هنا — جرّب «عرض الصورة»');
+  }
+}
+let viewerURL=null;
+function showImage(blob){
+  try{
+    if(viewerURL) URL.revokeObjectURL(viewerURL);
+    viewerURL=URL.createObjectURL(blob);
+    $('viewerImg').src=viewerURL;
+    $('viewer').classList.add('show');
+  }catch(e){ toast('مش قادر أعرض الصورة هنا'); }
+}
+function openInChrome(){
+  const u=location.href;
+  if(!/^https?:/i.test(u)){ toast('افتح الملف من كروم مباشرة'); return; }
+  try{ location.href='intent://'+u.replace(/^https?:\/\//i,'')+'#Intent;scheme=https;package=com.android.chrome;end'; }
+  catch(e){ toast('مش قادر أفتح كروم من هنا'); }
+}
+function exportResultSheet(blob, name, isPng, ok){
+  const panel=$('sheetPanel'); panel.innerHTML='';
+  const h=document.createElement('h3'); h.textContent='التصدير'; panel.appendChild(h);
+  const d=document.createElement('div');
+  d.style.cssText='font-size:14px;line-height:1.85;color:#234;background:#fff7e6;border:1px solid #f3d9a4;border-radius:12px;padding:10px;';
+  if(isWebview() && !ok) d.textContent='التنزيل مقفول في المتصفح ده — انت فاتح التطبيق جوه متصفح تيليجرام. افتح اللينك في كروم، أو استخدم «عرض الصورة» تحت واحفظها بضغطة طويلة.';
+  else if(isWebview()) d.textContent='لو مش لاقي الملف في التنزيلات: متصفح تيليجرام بيمنع التنزيل غالبًا. افتح اللينك في كروم، أو استخدم «عرض الصورة» تحت.';
+  else if(!ok) d.textContent='التنزيل مقفول في المتصفح ده — افتح اللينك في كروم، أو استخدم «عرض الصورة» تحت.';
+  else d.textContent='لو مش لاقي الملف في التنزيلات، جرّب «مشاركة» أو «عرض الصورة» تحت.';
+  panel.appendChild(d);
+  const add=(label,cls,fn)=>{ const b=document.createElement('button'); b.textContent=label; if(cls) b.className=cls;
+    b.onclick=()=>{ closeSheet(); setTimeout(fn,80); }; panel.appendChild(b); };
+  if(navigator.share) add('مشاركة الملف','primary',()=>shareBlob(blob,name,'KG1'));
+  if(isPng) add('عرض الصورة (وحفظها بضغطة طويلة)','primary',()=>showImage(blob));
+  if(/^https?:/i.test(location.href)) add('افتح في كروم','',openInChrome);
+  add('تمام','',()=>{});
+  $('sheet').classList.add('show');
+}
+$('vClose').onclick=()=>{ $('viewer').classList.remove('show'); };
+$('vOpen').onclick=()=>{ try{ if(viewerURL) window.open(viewerURL,'_blank'); }catch(e){ toast('مش قادر أفتح تبويب جديد هنا'); } };
 async function flatCanvas(page){
   const im=await loadImg(page.img);
   const c=document.createElement('canvas');
@@ -769,13 +840,17 @@ async function flatCanvas(page){
 function canvasBlob(c,type,q){
   return new Promise(res=>c.toBlob(b=>res(b), type, q));
 }
-async function exportPNG(pageIdx){
-  const p=pages[pageIdx]; if(!p) return;
-  toast('بجهّز الصورة…',4000);
+async function pngBlob(pageIdx){
+  const p=pages[pageIdx]; if(!p) return null;
   const c=await flatCanvas(p);
-  const blob=await canvasBlob(c,'image/png');
-  download(blob,'KG1-answers-'+(pageIdx+1)+'.png');
-  toast('الصورة اتحملت على الموبايل');
+  return await canvasBlob(c,'image/png');
+}
+async function exportPNG(pageIdx){
+  const blob=await pngBlob(pageIdx); if(!blob) return;
+  toast('بجهّز الصورة…',3000);
+  const name='KG1-answers-'+(pageIdx+1)+'.png';
+  const ok=download(blob,name);
+  setTimeout(()=>exportResultSheet(blob,name,true,ok),500);
 }
 /* minimal multi-page PDF writer (JPEG images, no libraries) */
 function buildPDF(items){
@@ -819,7 +894,7 @@ function buildPDF(items){
   add('trailer\n<< /Size '+(maxId+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
   return new Blob(parts,{type:'application/pdf'});
 }
-async function exportPDF(which){
+async function buildPDFBlob(which){
   let list;
   if(which==='both') list=[...lib.ar.pages, ...lib.en.pages].map((p,i)=>({p,i}));
   else if(which==='all') list=pages.map((p,i)=>({p,i}));
@@ -835,8 +910,12 @@ async function exportPDF(which){
   }
   const pdf=buildPDF(items);
   const nm = which==='both'? 'KG1-answers-both.pdf' : which==='all'? 'KG1-answers-'+(tab==='en'?'english':'arabic')+'.pdf' : 'KG1-answers-'+(cur+1)+'.pdf';
-  download(pdf, nm);
-  toast('الـ PDF اتحمل على الموبايل');
+  return {pdf, nm};
+}
+async function exportPDF(which){
+  const r=await buildPDFBlob(which); if(!r) return;
+  const ok=download(r.pdf,r.nm);
+  setTimeout(()=>exportResultSheet(r.pdf,r.nm,false,ok),500);
 }
 async function backupFile(){
   const data=JSON.stringify({v:2, cur, pages});
@@ -872,32 +951,35 @@ function openSheet(kind){
     panel.appendChild(b);
   };
   if(kind==='add'){
-    add('📷 صوّر الورقة بالكاميرا','primary',()=>$('fileCam').click());
-    add('🖼️ اختار صورة من المعرض','',()=>$('fileGal').click());
+    add('صوّر الورقة بالكاميرا','primary',()=>$('fileCam').click());
+    add('اختار صورة من المعرض','',()=>$('fileGal').click());
   }else if(kind==='export'){
-    add('📸 صورة كاملة للصفحة (PNG بدقة عالية)','primary',()=>exportPNG(cur));
-    add('📄 PDF لكل صفحات التبويب','primary',()=>exportPDF('all'));
-    add('📄 PDF للصفحة دي','',()=>exportPDF('one'));
-    add('📚 PDF للكل (عربي + إنجليزي)','',()=>exportPDF('both'));
-    add('💾 نسخة احتياطية (ملف)','',backupFile);
+    add('صورة كاملة للصفحة (PNG بدقة عالية)','primary',()=>exportPNG(cur));
+    add('عرض الصورة (وحفظها بضغطة طويلة)','',async()=>{ const b=await pngBlob(cur); if(b) showImage(b); });
+    if(navigator.share) add('مشاركة الصورة','',async()=>{ const b=await pngBlob(cur); if(b) await shareBlob(b,'KG1-answers-'+(cur+1)+'.png','KG1'); });
+    add('PDF لكل صفحات التبويب','primary',()=>exportPDF('all'));
+    add('PDF للصفحة دي','',()=>exportPDF('one'));
+    if(navigator.share) add('مشاركة PDF (كل صفحات التبويب)','',async()=>{ const r=await buildPDFBlob('all'); if(r) await shareBlob(r.pdf,r.nm,'KG1'); });
+    add('PDF للكل (عربي + إنجليزي)','',()=>exportPDF('both'));
+    add('نسخة احتياطية (ملف)','',backupFile);
   }else{
-    add('📄 قائمة الصفحات','primary',openPages);
-    add('🖼️ إضافة صفحة','primary',()=>openSheet('add'));
-    add('⬇️ تصدير / حفظ','primary',()=>openSheet('export'));
-    add('⛶ عرض الصفحة كاملة (من غير أدوات)','',()=>togglePreview(true));
-    add('📥 استرجاع نسخة احتياطية','',restoreFile);
-    add('🧹 امسح كل الرسم في الصفحة دي','',()=>{
+    add('قائمة الصفحات','primary',openPages);
+    add('إضافة صفحة','primary',()=>openSheet('add'));
+    add('تصدير / حفظ','primary',()=>openSheet('export'));
+    add('عرض الصفحة كاملة (من غير أدوات)','',()=>togglePreview(true));
+    add('استرجاع نسخة احتياطية','',restoreFile);
+    add('امسح كل الرسم في الصفحة دي','',()=>{
       const p=P(); if(!p) return;
       p.items=[]; commitState(p); render(); toast('اتمسحت');
     });
-    add('🗑️ امسح الصفحة دي','danger',()=>{
+    add('امسح الصفحة دي','danger',()=>{
       if(!pages.length) return;
       if(!confirm('تتمسح الصفحة دي وكل اللي مكتوب عليها؟')) return;
       pages.splice(cur,1);
       if(cur>=pages.length) cur=pages.length-1;
       render(); updateHeader(); saveSoon();
     });
-    add('❓ طريقة الاستخدام','',showHelp);
+    add('طريقة الاستخدام','',showHelp);
   }
   $('sheet').classList.add('show');
 }
