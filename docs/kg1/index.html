@@ -150,6 +150,7 @@ input[type=file]{display:none;}
   <button id="btnPreview"><span class="ic">⤢</span><span>عرض</span></button>
   <button id="btnZoomOut"><span class="ic">−</span><span>تصغير</span></button>
   <button id="btnZoomIn"><span class="ic">＋</span><span>تكبير</span></button>
+  <button id="btnShare"><span class="ic">⤴</span><span>مشاركة</span></button>
   <button id="btnExport"><span class="ic">⬇️</span><span>تصدير</span></button>
 </div>
 <div id="pageName" dir="auto"></div>
@@ -708,6 +709,7 @@ function gotoPage(i){
 $('btnUndo').onclick=()=>undo();
 $('btnRedo').onclick=()=>redo();
 $('btnExport').onclick=()=>openSheet('export');
+$('btnShare').onclick=async()=>{ const b=await pngBlob(cur); if(b) await shareBlob(b,'KG1-answers-'+(cur+1)+'.png','KG1',true); };
 $('btnPreview').onclick=()=>togglePreview(true);
 $('prevPage').onclick=()=>gotoPage(cur-1);
 $('nextPage').onclick=()=>gotoPage(cur+1);
@@ -779,17 +781,31 @@ function canShareFiles(){
   try{ return !!(navigator.canShare && typeof File!=='undefined' && navigator.canShare({files:[new File([new Blob(['x'],{type:'text/plain'})],'t.txt',{type:'text/plain'})]})); }
   catch(e){ return false; }
 }
-async function shareBlob(blob, name, title){
-  if(!navigator.share){ toast('المشاركة مش مدعومة في المتصفح ده — استخدم «عرض الصورة» أو افتح اللينك في كروم'); return; }
+function shareHelpSheet(blob, isPng){
+  const panel=$('sheetPanel'); panel.innerHTML='';
+  const h=document.createElement('h3'); h.textContent='المشاركة مش مدعومة'; panel.appendChild(h);
+  const d=document.createElement('div');
+  d.style.cssText='font-size:14.5px;line-height:1.85;color:#234;background:#fff7e6;border:1px solid #f3d9a4;border-radius:12px;padding:10px;';
+  d.textContent='متصفحك مش بيدعم المشاركة — افتح اللينك في كروم، أو استخدم «عرض الصورة» تحت واحفظها بضغطة طويلة.';
+  panel.appendChild(d);
+  const add=(label,cls,fn)=>{ const b=document.createElement('button'); b.textContent=label; if(cls) b.className=cls;
+    b.onclick=()=>{ closeSheet(); setTimeout(fn,80); }; panel.appendChild(b); };
+  if(isPng && blob) add('عرض الصورة (وحفظها بضغطة طويلة)','primary',()=>showImage(blob));
+  if(/^https?:/i.test(location.href)) add('افتح في كروم','primary',openInChrome);
+  add('تنزيل عادي بدل المشاركة','',()=>{ if(blob) download(blob,'KG1-answers-'+(cur+1)+(isPng?'.png':'.pdf')); });
+  add('تمام','',()=>{});
+  $('sheet').classList.add('show');
+}
+async function shareBlob(blob, name, title, isPng){
+  let can=false;
+  try{ can = !!(navigator.share && typeof File!=='undefined' && (!navigator.canShare || navigator.canShare({files:[new File([blob],name,{type:blob.type})]}))); }catch(e){ can=false; }
+  if(!can){ shareHelpSheet(blob, !!isPng); return; }
   try{
     const f=new File([blob], name, {type: blob.type});
-    if(navigator.canShare && !navigator.canShare({files:[f]})){
-      toast('المتصفح ده مش بيشارك ملفات — استخدم «عرض الصورة» أو التنزيل'); return;
-    }
     await navigator.share({files:[f], title: title||name});
   }catch(e){
     if(e && e.name==='AbortError') return;
-    toast('المشاركة مش متاحة هنا — جرّب «عرض الصورة»');
+    shareHelpSheet(blob, !!isPng);
   }
 }
 let viewerURL=null;
@@ -956,12 +972,16 @@ function openSheet(kind){
   }else if(kind==='export'){
     add('صورة كاملة للصفحة (PNG بدقة عالية)','primary',()=>exportPNG(cur));
     add('عرض الصورة (وحفظها بضغطة طويلة)','',async()=>{ const b=await pngBlob(cur); if(b) showImage(b); });
-    if(navigator.share) add('مشاركة الصورة','',async()=>{ const b=await pngBlob(cur); if(b) await shareBlob(b,'KG1-answers-'+(cur+1)+'.png','KG1'); });
+    add('مشاركة الصورة','primary',async()=>{ const b=await pngBlob(cur); if(b) await shareBlob(b,'KG1-answers-'+(cur+1)+'.png','KG1',true); });
     add('PDF لكل صفحات التبويب','primary',()=>exportPDF('all'));
     add('PDF للصفحة دي','',()=>exportPDF('one'));
-    if(navigator.share) add('مشاركة PDF (كل صفحات التبويب)','',async()=>{ const r=await buildPDFBlob('all'); if(r) await shareBlob(r.pdf,r.nm,'KG1'); });
+    add('مشاركة PDF (كل صفحات التبويب)','',async()=>{ const r=await buildPDFBlob('all'); if(r) await shareBlob(r.pdf,r.nm,'KG1',false); });
     add('PDF للكل (عربي + إنجليزي)','',()=>exportPDF('both'));
     add('نسخة احتياطية (ملف)','',backupFile);
+    const hint=document.createElement('div');
+    hint.style.cssText='font-size:12.5px;line-height:1.8;color:#4a5f63;background:#f4f8f8;border-radius:10px;padding:8px 10px;';
+    hint.textContent='«تنزيل» بيحفظ الملف في مجلد التنزيلات على طول. «مشاركة» بتفتح قائمة الموبايل تختار منها المكان: واتساب، درايف، صور، أو الملفات.';
+    panel.appendChild(hint);
   }else{
     add('قائمة الصفحات','primary',openPages);
     add('إضافة صفحة','primary',()=>openSheet('add'));
