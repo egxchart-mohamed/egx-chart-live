@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover">
 <meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="./manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="أوراق إيلين">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <title>أوراق إيلين — إجابات KG1</title>
 <style>
 :root{
@@ -132,6 +138,23 @@ body.preview #exitPreview{display:flex; align-items:center; justify-content:cent
   font-weight:700; background:var(--teal); color:#fff; touch-action:manipulation;}
 #viewer .vbar button.alt{background:#2b3a3f;}
 input[type=file]{display:none;}
+/* ===== v5: أوفلاين / تثبيت ===== */
+#netChip{flex:0 0 auto; margin:7px 8px; font-size:11px; font-weight:700; line-height:1;
+  border-radius:999px; padding:6px 9px; color:#fff; background:#b45309; white-space:nowrap;
+  align-self:center; font-family:inherit;}
+#netChip.off{background:#065f46;}
+#netChip.wait{background:#b45309;}
+#netChip.ok{background:#15803d;}
+#netChip.local{background:#334155;}
+#netChip.hide{display:none !important;}
+#installBar{flex:0 0 auto; display:flex; align-items:center; gap:8px; background:#fffbeb;
+  border-bottom:1px solid #fcd34d; color:#7c2d12; font-size:12px; padding:7px 9px; line-height:1.5;}
+#installBar.hide{display:none !important;}
+#installBar .txt{flex:1 1 auto;}
+#installBar button{border:0; border-radius:9px; padding:7px 10px; font-family:inherit;
+  font-weight:700; font-size:12px; background:var(--teal); color:#fff; touch-action:manipulation; flex:0 0 auto;}
+#installBar button.x{background:#e5e7eb; color:#374151;}
+#installBar button.hide{display:none !important;}
 </style>
 </head>
 <body>
@@ -143,7 +166,12 @@ input[type=file]{display:none;}
   <button id="addPage" title="صفحة جديدة">＋</button>
   <button id="menuBtn" title="المزيد">☰</button>
 </header>
-<div id="tabs"><button data-tab="ar" class="on">عربي</button><button data-tab="en">إنجليزي</button></div>
+<div id="tabs"><button data-tab="ar" class="on">عربي</button><button data-tab="en">إنجليزي</button><span id="netChip" class="hide">…</span></div>
+<div id="installBar" class="hide">
+  <span class="txt" id="installTxt">أضف التطبيق على شاشة الموبايل: كروم ⋮ ← «إضافة إلى الشاشة الرئيسية». بعدها يفتح من غير نت.</span>
+  <button id="installGo" class="hide">أضف الآن</button>
+  <button id="installX" class="x">تمام</button>
+</div>
 <div id="actions">
   <button id="btnUndo"><span class="ic">↶</span><span>تراجع</span></button>
   <button id="btnRedo"><span class="ic">↷</span><span>إعادة</span></button>
@@ -1101,6 +1129,103 @@ async function init(){
   else render();
 }
 init();
+</script>
+<script>
+/* ===== v5: طبقة الأوفلاين والتثبيت — مش بتلمس التخزين ولا الرسم ===== */
+(function(){
+  var q=function(s){return document.querySelector(s);};
+  var IS_HTTP = (location.protocol==='http:'||location.protocol==='https:');
+  var chip=q('#netChip'), bar=q('#installBar'), go=q('#installGo'), x=q('#installX');
+  var KEY='kg1.installDismissed';
+  var chipTimer=null, deferred=null;
+
+  function isStandalone(){
+    try{ return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone===true; }
+    catch(e){ return false; }
+  }
+  function controlled(){
+    try{ return !!(navigator.serviceWorker && navigator.serviceWorker.controller); }
+    catch(e){ return false; }
+  }
+  function updateChip(){
+    if(!chip) return;
+    clearTimeout(chipTimer);
+    chip.classList.remove('hide','off','wait','ok','local');
+    if(!IS_HTTP){
+      chip.textContent='نسخة محلية — بتشتغل من غير نت';
+      chip.classList.add('local');
+      chipTimer=setTimeout(function(){ chip.classList.add('hide'); },6000);
+      return;
+    }
+    if(!navigator.onLine){
+      chip.textContent='شغال أوفلاين';
+      chip.classList.add('off');
+      return;
+    }
+    if(!controlled()){
+      chip.textContent='محتاج نت أول مرة';
+      chip.classList.add('wait');
+      return;
+    }
+    chip.textContent='جاهز أوفلاين';
+    chip.classList.add('ok');
+    chipTimer=setTimeout(function(){ chip.classList.add('hide'); },6000);
+  }
+
+  /* ---- service worker ---- */
+  if(IS_HTTP && 'serviceWorker' in navigator){
+    navigator.serviceWorker.addEventListener('controllerchange',updateChip);
+    navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'})
+      .then(function(reg){
+        updateChip();
+        navigator.serviceWorker.ready.then(function(){ setTimeout(updateChip,200); });
+        try{
+          reg.addEventListener('updatefound',function(){
+            var nw=reg.installing;
+            if(!nw) return;
+            nw.addEventListener('statechange',function(){
+              if(nw.state==='activated') updateChip();
+            });
+          });
+        }catch(e){}
+      })
+      .catch(function(){ updateChip(); });
+  }
+
+  window.addEventListener('online',updateChip);
+  window.addEventListener('offline',updateChip);
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) updateChip(); });
+
+  /* ---- تلميح التثبيت (مرة واحدة) ---- */
+  function dismissed(){
+    try{ return localStorage.getItem(KEY)==='1'; }catch(e){ return false; }
+  }
+  function remember(){
+    try{ localStorage.setItem(KEY,'1'); }catch(e){}
+  }
+  window.addEventListener('beforeinstallprompt',function(e){
+    e.preventDefault(); deferred=e;
+    if(go) go.classList.remove('hide');
+    if(bar && !isStandalone() && !dismissed()) bar.classList.remove('hide');
+  });
+  if(x) x.onclick=function(){ bar.classList.add('hide'); remember(); };
+  if(go) go.onclick=function(){
+    if(!deferred){ bar.classList.add('hide'); remember(); return; }
+    try{ deferred.prompt(); }catch(e){}
+    try{
+      deferred.userChoice.then(function(){ deferred=null; bar.classList.add('hide'); remember(); })
+        .catch(function(){ deferred=null; bar.classList.add('hide'); remember(); });
+    }catch(e){ deferred=null; bar.classList.add('hide'); remember(); }
+  };
+  function maybeShowInstall(){
+    if(!bar || !IS_HTTP || isStandalone() || dismissed()) return;
+    setTimeout(function(){ if(!isStandalone() && !dismissed()) bar.classList.remove('hide'); },1500);
+  }
+
+  updateChip();
+  maybeShowInstall();
+  window.__kg1v5={version:'5',controlled:controlled,standalone:isStandalone};
+})();
 </script>
 </body>
 </html>
