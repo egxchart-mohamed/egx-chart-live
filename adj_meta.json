@@ -1,1 +1,20 @@
-{"v":1,"generated":"2026-12-26T03:33:10+02:00","last":"2026-12-24","count":209,"symbols":209,"dates":300,"first_date":"2025-10-06","bars":62131,"universe_min_bars":60,"source":"Yahoo adjclose x OHLC + volume (formula validated against signals-job file)","excluded":["ORAS"],"files":["adj_tail.json"],"built_by":"agent adj rebuild 2026-12-26","method":"bars=Yahoo OHLC*(adjclose/close); logm cumulative mean log-return"}
+{
+ "v": 1,
+ "generated": "2026-12-28T17:06:45+02:00",
+ "last": "2026-12-27",
+ "count": 209,
+ "symbols": 209,
+ "dates": 300,
+ "first_date": "2025-10-07",
+ "bars": 62132,
+ "universe_min_bars": 60,
+ "source": "Yahoo adjclose x OHLC + volume (formula validated against signals-job file)",
+ "excluded": [
+  "ORAS"
+ ],
+ "files": [
+  "adj_tail.json"
+ ],
+ "built_by": "agent adj rebuild 2026-12-28 (cloud browser config-b)",
+ "method": "bars=Yahoo OHLC*(adjclose/close); logm cumulative mean log-return"
+}
