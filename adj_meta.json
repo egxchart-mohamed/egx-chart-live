@@ -1,12 +1,12 @@
 {
  "v": 1,
- "generated": "2026-12-29T11:56:01+02:00",
- "last": "2026-12-28",
+ "generated": "2026-12-30T15:59:16+02:00",
+ "last": "2026-12-29",
  "count": 209,
  "symbols": 209,
  "dates": 300,
- "first_date": "2025-10-08",
- "bars": 62134,
+ "first_date": "2025-10-12",
+ "bars": 62136,
  "universe_min_bars": 60,
  "source": "Yahoo adjclose x OHLC + volume (formula validated against signals-job file)",
  "excluded": [
